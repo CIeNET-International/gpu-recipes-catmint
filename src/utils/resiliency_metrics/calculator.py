@@ -22,6 +22,7 @@ from typing import Dict, List, Optional
 from dateutil import parser as date_parser
 import pandas as pd
 from tabulate import tabulate
+from extract_refer_step_time import StepTimeExtractor
 
 # Attempt to import Google Cloud libraries; fall back if not available
 try:
@@ -209,7 +210,7 @@ class GoodputCalculator:
     return dedup_events
 
   def calculate_goodput(
-      self, events: List[Dict], reference_step_time: float = None
+      self, events: List[Dict], reference_step_time: float = None, train_log_file: str = None
   ) -> Dict:
     """Calculate goodput metrics from event data.
 
@@ -288,6 +289,11 @@ class GoodputCalculator:
     # Compute effective computation time based on step difference
     if min_loaded_step != float("inf") and max_saved_step > 0:
       step_diff = max_saved_step - min_loaded_step
+
+      if train_log_file is not None:
+        extractor = StepTimeExtractor(train_log_file)
+        reference_step_time = extractor.get_reference_step_time()
+
       if reference_step_time is not None and step_diff > 0:
         effective_time = step_diff * reference_step_time
         metrics["effective_computation_time"] = effective_time
@@ -375,6 +381,11 @@ def get_parser():
       "--export", type=str, help="Export metrics to specified JSON file"
   )
   parser.add_argument(
+      "--train-log-file",
+      type=str,
+      help="parse reference-step-time from log file",
+  )
+  parser.add_argument(
       "--reference-step-time",
       type=float,
       help="Reference time for a single step in seconds",
@@ -404,7 +415,7 @@ def main():
   events = calculator.load_events()
   preprocessed_events = calculator.preprocess_events(events, args.job_name)
   metrics = calculator.calculate_goodput(
-      preprocessed_events, args.reference_step_time
+      preprocessed_events, args.reference_step_time, args.train_log_file
   )
   calculator.display_metrics(metrics)
 
